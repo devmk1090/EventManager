@@ -46,6 +46,7 @@
     </FrameLayout>
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/form_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -116,18 +117,24 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- digits에 쉼표가 없으면 숫자 칸이 천 단위 쉼표를 걸러내, 네 자리부터 표시와 커서 위치가 어긋난다.
+                     digits를 쓰면 inputType에서 한 줄 설정이 따라오지 않아 singleLine도 적어야 키보드에 ‘다음’이 나온다 -->
                 <EditText
                     android:id="@+id/money_input"
                     style="@style/Text.Amount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@null"
+                    android:digits="0123456789,"
                     android:hint="@string/hint_amount"
+                    android:imeOptions="actionNext"
                     android:importantForAutofill="no"
                     android:inputType="number"
                     tools:ignore="LabelFor"
                     android:minWidth="32dp"
+                    android:nextFocusForward="@+id/name_input"
                     android:padding="0dp"
+                    android:singleLine="true"
                     android:textColorHint="@color/divider"
                     android:textSize="36sp"
                     tools:text="100,000" />
@@ -374,21 +381,40 @@
                     android:background="@color/background" />
             </LinearLayout>
 
-            <TextView
-                style="@style/Text.Section"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
-                android:layout_marginTop="24dp"
-                android:accessibilityHeading="true"
-                android:text="@string/label_category"
-                android:textSize="15sp" />
+                android:layout_marginTop="10dp"
+                android:layout_marginEnd="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Text.Section"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityHeading="true"
+                    android:text="@string/label_category"
+                    android:textSize="15sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_category_custom"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/pretendard_semibold"
+                    android:text="@string/action_custom_category"
+                    android:textColor="@color/accent"
+                    android:textSize="14sp"
+                    app:fontFamily="@font/pretendard_semibold" />
+            </LinearLayout>
 
             <HorizontalScrollView
                 android:id="@+id/category_scroll"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
                 android:clipToPadding="false"
                 android:paddingStart="20dp"
                 android:paddingEnd="20dp"
@@ -434,14 +460,33 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_save"
-        style="@style/Widget.App.Button.Primary"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
         android:layout_marginTop="12dp"
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="16dp"
-        android:text="@string/action_save" />
+        android:orientation="horizontal">
+
+        <!-- 추가할 때만 보인다 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_save_continue"
+            style="@style/Widget.App.Button.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/action_save_continue" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_save"
+            style="@style/Widget.App.Button.Primary"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="@string/action_save" />
+    </LinearLayout>
 </LinearLayout>

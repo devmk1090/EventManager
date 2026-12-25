@@ -53,7 +53,14 @@
     <string name="error_amount">금액을 입력해 주세요</string>
     <string name="error_category">경조사를 골라 주세요</string>
     <string name="error_relation">관계를 골라 주세요</string>
-    <string name="error_duplicate">이름·날짜·경조사·관계가 같은 내역이 이미 있어요</string>
+    <string name="action_save_continue">저장하고 계속</string>
+    <string name="saved_continue">%1$s · %2$s 추가했어요 (이번에 %3$d건)</string>
+    <string name="action_custom_category">직접 입력</string>
+    <string name="custom_category_title">경조사 이름을 적어 주세요</string>
+    <string name="hint_custom_category">예: 승진, 퇴임식</string>
+    <string name="duplicate_title">같은 내역이 이미 있어요</string>
+    <string name="duplicate_message">이름·날짜·경조사·관계가 모두 같아요. 이름이 같은 다른 분이라면 그대로 저장해 주세요.</string>
+    <string name="action_save_anyway">그래도 저장</string>
     <string name="error_save">저장하지 못했어요. 다시 시도해 주세요.</string>
     <string name="saved_new">내역을 추가했어요</string>
     <string name="saved_edit">내역을 수정했어요</string>
@@ -75,6 +82,10 @@
 
     <!-- 사람별 -->
     <string name="people_caption">%1$s · %2$d명</string>
+    <string name="filter_received_only">받기만 한 분</string>
+    <string name="filter_sent_only">보내기만 한 분</string>
+    <string name="people_empty_received_only">받기만 한 분이 없어요.</string>
+    <string name="people_empty_sent_only">보내기만 한 분이 없어요.</string>
     <string name="people_empty_search">‘%1$s’ 이름을 찾지 못했어요.</string>
     <string name="person_entries_count">주고받은 내역 %1$d건</string>
     <string name="person_empty">이 분과 주고받은 내역이 없어요.</string>
