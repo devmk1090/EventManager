@@ -1,5 +1,6 @@
 package com.devproject.eventmanager;
 
+import android.annotation.SuppressLint;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -8,21 +9,25 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.widget.NestedScrollView;
 
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -37,6 +42,7 @@ import java.util.Locale;
 
 /**
  * 내역 추가·수정 화면. 추가할 때는 보냄/받음을 고르고, 수정할 때는 방향을 바꿀 수 없다(테이블이 다르므로).
+ * 추가할 때 ‘저장하고 계속’을 누르면 방향·날짜·경조사·관계를 남기고 금액·이름·메모만 비워 다음 내역을 받는다.
  * 저장 형식은 예전과 같다: 경조사·관계는 앞뒤 공백 포함(" 결혼식 "), 날짜는 "yyyy/M/d/요일", 금액은 숫자 문자열.
  */
 public class EntryFormActivity extends AppCompatActivity {
@@ -51,7 +57,15 @@ public class EntryFormActivity extends AppCompatActivity {
     private static final String EXTRA_MONEY = "money";
     private static final String EXTRA_MEMO = "memo";
 
-    private static final String[] CATEGORIES = {"결혼식", "돌잔치", "장례식", "환갑", "칠순", "생일", "기타"};
+    // 화면을 돌리는 등으로 다시 만들어질 때 남길 값 (글자 칸과 보냄/받음은 뷰가 스스로 남긴다)
+    private static final String STATE_DATE = "state_date";
+    private static final String STATE_DATE_CHANGED = "state_date_changed";
+    private static final String STATE_CATEGORY = "state_category";
+    private static final String STATE_RELATION = "state_relation";
+    private static final String STATE_SAVED_COUNT = "state_saved_count";
+
+    private static final String[] CATEGORIES = {"결혼식", "돌잔치", "장례식", "환갑", "칠순", "생일",
+            "출산", "입학·졸업", "개업", "집들이", "기타"};
     private static final String[] RELATIONS = {"친구", "친척", "회사", "대학교", "가족", "지인", "기타"};
     private static final int MAX_DIGITS = 12;
     private static final long MAX_AMOUNT = 999_999_999_999L;
@@ -67,6 +81,7 @@ public class EntryFormActivity extends AppCompatActivity {
 
     private EntryDate selectedDate; // null = 날짜 없음 (예전 버전에서 날짜 없이 저장한 내역)
     private boolean dateChanged;
+    private int savedCount; // ‘저장하고 계속’으로 이번에 추가한 건수
 
     private EditText moneyInput;
     private TextView moneyKorean;
@@ -126,6 +141,7 @@ public class EntryFormActivity extends AppCompatActivity {
 
         database = InOutDatabase.getInstance(this);
         database.open();
+        allEntries = database.selectAll();
 
         Intent intent = getIntent();
         editMode = intent.getBooleanExtra(EXTRA_EDIT, false);
@@ -152,8 +168,19 @@ public class EntryFormActivity extends AppCompatActivity {
         setUpMoney();
         setUpDate();
 
-        addChips(categoryGroup, CATEGORIES, originalCategory.trim());
-        addChips(relationGroup, RELATIONS, originalRelation.trim());
+        String categoryLabel = originalCategory.trim();
+        String relationLabel = originalRelation.trim();
+        if (savedInstanceState != null) {
+            selectedDate = EntryDate.parse(savedInstanceState.getString(STATE_DATE));
+            dateChanged = savedInstanceState.getBoolean(STATE_DATE_CHANGED);
+            showDate();
+            categoryLabel = orEmpty(savedInstanceState.getString(STATE_CATEGORY));
+            relationLabel = orEmpty(savedInstanceState.getString(STATE_RELATION));
+            savedCount = savedInstanceState.getInt(STATE_SAVED_COUNT);
+        }
+        addChips(categoryGroup, categoryChoices(), categoryLabel);
+        addChips(relationGroup, Arrays.asList(RELATIONS), relationLabel);
+        findViewById(R.id.btn_category_custom).setOnClickListener(v -> askCustomCategory());
         scrollToChecked(findViewById(R.id.category_scroll), categoryGroup);
         scrollToChecked(findViewById(R.id.relation_scroll), relationGroup);
 
@@ -167,7 +194,20 @@ public class EntryFormActivity extends AppCompatActivity {
         }
         setUpPersonHint();
 
-        saveButton.setOnClickListener(v -> save());
+        saveButton.setOnClickListener(v -> save(false));
+        View continueButton = findViewById(R.id.btn_save_continue);
+        continueButton.setVisibility(editMode ? View.GONE : View.VISIBLE);
+        continueButton.setOnClickListener(v -> save(true));
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_DATE, selectedDate == null ? "" : selectedDate.toStorage(Locale.ROOT));
+        outState.putBoolean(STATE_DATE_CHANGED, dateChanged);
+        outState.putString(STATE_CATEGORY, checkedLabel(categoryGroup));
+        outState.putString(STATE_RELATION, checkedLabel(relationGroup));
+        outState.putInt(STATE_SAVED_COUNT, savedCount);
     }
 
     // 사람별 화면에서 내역을 고치고 돌아올 수 있으니 다시 읽는다
@@ -325,26 +365,76 @@ public class EntryFormActivity extends AppCompatActivity {
         dateText.setText(selectedDate == null ? getString(R.string.no_date) : selectedDate.longText());
     }
 
-    /** 기본 항목으로 칩을 만든다. 예전 버전에서 저장한 다른 값이면 그 값도 칩으로 넣어 그대로 둘 수 있게 한다. */
-    private void addChips(ChipGroup group, String[] defaults, String selectedLabel) {
-        List<String> labels = new ArrayList<>(Arrays.asList(defaults));
-        if (!selectedLabel.isEmpty() && !labels.contains(selectedLabel)) {
-            labels.add(selectedLabel);
-        }
-        LayoutInflater inflater = getLayoutInflater();
-        for (String label : labels) {
-            Chip chip = (Chip) inflater.inflate(R.layout.item_choice_chip, group, false);
-            chip.setId(View.generateViewId());
-            chip.setText(label);
-            chip.setTag(label);
-            group.addView(chip);
-            if (label.equals(selectedLabel)) {
-                group.check(chip.getId());
+    /** 경조사 선택지: 기본 항목 다음에, 직접 입력해 쓴 적이 있는 이름 */
+    private List<String> categoryChoices() {
+        List<String> labels = new ArrayList<>(Arrays.asList(CATEGORIES));
+        for (String used : EntryStats.categoryLabels(allEntries)) {
+            if (!labels.contains(used)) {
+                labels.add(used);
             }
+        }
+        return labels;
+    }
+
+    /** 선택지로 칩을 만든다. 고를 값이 선택지에 없으면(예전 버전에서 저장한 값 등) 그 값도 칩으로 넣어 그대로 둘 수 있게 한다. */
+    private void addChips(ChipGroup group, List<String> choices, String selectedLabel) {
+        for (String label : choices) {
+            addChip(group, label);
+        }
+        if (!selectedLabel.isEmpty()) {
+            checkLabel(group, selectedLabel);
         }
     }
 
-    /** 고른 칩이 가로 목록 밖(오른쪽)에 있으면 보이도록 스크롤한다 */
+    private Chip addChip(ChipGroup group, String label) {
+        Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_choice_chip, group, false);
+        chip.setId(View.generateViewId());
+        chip.setSaveEnabled(false); // id가 매번 달라지므로 고른 값은 onSaveInstanceState에서 이름으로 남긴다
+        chip.setText(label);
+        chip.setTag(label);
+        group.addView(chip);
+        return chip;
+    }
+
+    /** 이름이 같은 칩을 고른다. 없으면 만들어서 고른다. */
+    private void checkLabel(ChipGroup group, String label) {
+        View chip = group.findViewWithTag(label);
+        group.check(chip != null ? chip.getId() : addChip(group, label).getId());
+    }
+
+    /** 목록에 없는 경조사 이름을 직접 쓴다. 저장하면 다음부터 선택지에 나온다. */
+    @SuppressLint("InflateParams") // 대화상자 내용에는 부모 뷰가 없다
+    private void askCustomCategory() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_custom_category, null);
+        EditText input = view.findViewById(R.id.custom_category_input);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.custom_category_title)
+                .setView(view)
+                .setPositiveButton(R.string.action_ok, (d, which) -> useCustomCategory(input))
+                .setNegativeButton(R.string.action_cancel, null)
+                .create();
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            useCustomCategory(input);
+            dialog.dismiss();
+            return true;
+        });
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+        dialog.show();
+        input.requestFocus();
+    }
+
+    private void useCustomCategory(EditText input) {
+        String label = input.getText().toString().trim();
+        if (label.isEmpty()) {
+            return; // 고르던 값을 그대로 둔다
+        }
+        checkLabel(categoryGroup, label);
+        scrollToChecked(findViewById(R.id.category_scroll), categoryGroup);
+    }
+
+    /** 고른 칩이 가로 목록 밖에 있으면 보이도록 스크롤한다 */
     private static void scrollToChecked(HorizontalScrollView scroll, ChipGroup group) {
         int id = group.getCheckedChipId();
         if (id == View.NO_ID) {
@@ -353,8 +443,8 @@ public class EntryFormActivity extends AppCompatActivity {
         View chip = group.findViewById(id);
         scroll.post(() -> {
             int overflow = chip.getRight() + scroll.getPaddingLeft() + scroll.getPaddingRight() - scroll.getWidth();
-            if (overflow > 0) {
-                scroll.scrollTo(overflow, 0);
+            if (overflow > scroll.getScrollX() || chip.getLeft() < scroll.getScrollX()) {
+                scroll.scrollTo(Math.max(0, overflow), 0);
             }
         });
     }
@@ -368,7 +458,11 @@ public class EntryFormActivity extends AppCompatActivity {
         return chip == null ? "" : (String) chip.getTag();
     }
 
-    private void save() {
+    /** keepGoing이면 저장한 뒤 화면을 닫지 않고 다음 내역을 받는다 */
+    private void save(boolean keepGoing) {
+        if (isFinishing()) {
+            return; // 저장하고 닫히는 중에 한 번 더 누른 것
+        }
         String name = nameInput.getText().toString().trim();
         long amount = MoneyFormat.parse(moneyInput.getText().toString());
         String categoryLabel = checkedLabel(categoryGroup);
@@ -414,10 +508,21 @@ public class EntryFormActivity extends AppCompatActivity {
             duplicate = database.exists(direction, name, date, category, relation);
         }
         if (duplicate) {
-            showError(R.string.error_duplicate);
+            // 같은 행사에 이름이 같은 다른 분이 올 수 있으므로 막지 않고 물어본다
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.duplicate_title)
+                    .setMessage(R.string.duplicate_message)
+                    .setPositiveButton(R.string.action_save_anyway, (dialog, which) ->
+                            store(name, date, category, relation, money, memo, keepGoing))
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .show();
             return;
         }
+        store(name, date, category, relation, money, memo, keepGoing);
+    }
 
+    private void store(String name, String date, String category, String relation, String money, String memo,
+                       boolean keepGoing) {
         boolean saved = editMode
                 ? database.update(direction, entryId, name, date, category, relation, money, memo)
                 : database.insert(direction, name, date, category, relation, money, memo);
@@ -425,8 +530,29 @@ public class EntryFormActivity extends AppCompatActivity {
             showError(R.string.error_save);
             return;
         }
+        if (keepGoing) {
+            startNext(name, MoneyFormat.parse(money));
+            return;
+        }
         Toast.makeText(this, editMode ? R.string.saved_edit : R.string.saved_new, Toast.LENGTH_SHORT).show();
         finish();
+    }
+
+    /** 방금 저장한 방향·날짜·경조사·관계는 그대로 두고 금액·이름·메모만 비운다 */
+    private void startNext(String savedName, long savedAmount) {
+        savedCount++;
+        allEntries = database.selectAll();
+        moneyInput.setText("");
+        nameInput.setText("");
+        memoInput.setText("");
+        ((NestedScrollView) findViewById(R.id.form_scroll)).smoothScrollTo(0, 0);
+        moneyInput.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(moneyInput, InputMethodManager.SHOW_IMPLICIT);
+        }
+        String message = getString(R.string.saved_continue, savedName, MoneyFormat.korean(savedAmount), savedCount);
+        Snackbar.make(saveButton, message, Snackbar.LENGTH_SHORT).setAnchorView(saveButton).show();
     }
 
     private void confirmDelete() {

@@ -25,6 +25,8 @@ public class StatisticsFragment extends Fragment {
 
     /** 사람별 막대로 보여 줄 사람 수. 나머지는 ‘전체 보기’(PeopleActivity)에서 본다. */
     private static final int PEOPLE_PREVIEW = 5;
+    /** 막대 이름 칸의 최대 너비(dp). 이보다 긴 이름은 …로 줄인다. */
+    private static final int MAX_LABEL_WIDTH = 88;
 
     private InOutDatabase database;
     private Entry.Direction direction = Entry.Direction.SENT;
@@ -161,11 +163,16 @@ public class StatisticsFragment extends Fragment {
         for (EntryStats.GroupSum item : sums) {
             max = Math.max(max, item.amount);
         }
+        List<TextView> labelViews = new ArrayList<>();
         List<TextView> amountViews = new ArrayList<>();
+        float widestLabel = 0;
         float widestAmount = 0;
         for (EntryStats.GroupSum item : sums) {
             View row = inflater.inflate(R.layout.item_stat_bar, container, false);
-            ((TextView) row.findViewById(R.id.bar_label)).setText(item.label);
+            TextView label = row.findViewById(R.id.bar_label);
+            label.setText(item.label);
+            widestLabel = Math.max(widestLabel, label.getPaint().measureText(item.label));
+            labelViews.add(label);
             // 아주 작은 항목도 막대가 보이도록 최소 2%는 채운다
             ((LinearProgressIndicator) row.findViewById(R.id.bar_progress))
                     .setProgress((int) Math.max(20, item.amount * 1000 / max));
@@ -175,6 +182,14 @@ public class StatisticsFragment extends Fragment {
             amountViews.add(amount);
             ((TextView) row.findViewById(R.id.bar_percent)).setText(percentText(item.amount * 100.0 / base));
             container.addView(row);
+        }
+        // 이름 칸도 가장 긴 이름에 맞춘다(기본 너비보다 좁아지지 않고, 막대 자리가 남도록 최대 너비까지만)
+        int labelWidth = Math.min((int) Math.ceil(widestLabel),
+                Math.round(MAX_LABEL_WIDTH * getResources().getDisplayMetrics().density));
+        for (TextView label : labelViews) {
+            ViewGroup.LayoutParams params = label.getLayoutParams();
+            params.width = Math.max(params.width, labelWidth);
+            label.setLayoutParams(params);
         }
         // 금액 칸 너비를 가장 긴 금액에 맞춰 통일해야 막대 길이가 줄마다 같아진다
         int amountWidth = (int) Math.ceil(widestAmount);

@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -83,6 +84,28 @@ public class EntryStatsTest {
         assertEquals("김하은", byName.get(0).label);
         assertEquals(150000, byName.get(0).amount);
         assertEquals("이민재", byName.get(1).label);
+    }
+
+    @Test
+    public void peopleFilterKeepsOneSidedPeopleInOrder() {
+        List<EntryStats.Person> people = EntryStats.people(entries);
+        assertEquals(Arrays.asList("오세린"), names(EntryStats.filterPeople(people, EntryStats.PeopleFilter.RECEIVED_ONLY)));
+        // 양쪽 다 있는 김하은과 0원뿐인 정민지는 어느 쪽도 아니다
+        assertEquals(Arrays.asList("이민재", "박준영"), names(EntryStats.filterPeople(people, EntryStats.PeopleFilter.SENT_ONLY)));
+        assertEquals(people.size(), EntryStats.filterPeople(people, EntryStats.PeopleFilter.ALL).size());
+    }
+
+    @Test
+    public void categoryLabelsAreTrimmedDistinctAndSkipEmpty() {
+        assertEquals(Arrays.asList("생일", "결혼식", "돌잔치", "환갑"), EntryStats.categoryLabels(entries));
+    }
+
+    private static List<String> names(List<EntryStats.Person> people) {
+        List<String> names = new ArrayList<>();
+        for (EntryStats.Person person : people) {
+            names.add(person.name);
+        }
+        return names;
     }
 
     @Test

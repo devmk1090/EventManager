@@ -3,8 +3,10 @@ package com.devproject.eventmanager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -46,6 +48,9 @@ public final class EntryStats {
             return received + sent;
         }
     }
+
+    /** 사람 목록 필터: 전체, 받기만 한 분(보낸 돈 없음), 보내기만 한 분(받은 돈 없음) */
+    public enum PeopleFilter { ALL, RECEIVED_ONLY, SENT_ONLY }
 
     private enum Key { CATEGORY, RELATION, NAME }
 
@@ -134,6 +139,33 @@ public final class EntryStats {
             return byTotal != 0 ? byTotal : a.name.compareTo(b.name);
         });
         return result;
+    }
+
+    /** 순서를 그대로 두고 필터에 맞는 사람만 */
+    public static List<Person> filterPeople(List<Person> people, PeopleFilter filter) {
+        List<Person> result = new ArrayList<>();
+        for (Person person : people) {
+            if (filter == PeopleFilter.RECEIVED_ONLY && !(person.received > 0 && person.sent == 0)) {
+                continue;
+            }
+            if (filter == PeopleFilter.SENT_ONLY && !(person.sent > 0 && person.received == 0)) {
+                continue;
+            }
+            result.add(person);
+        }
+        return result;
+    }
+
+    /** 내역에 쓰인 경조사 이름(앞뒤 공백 제외, 빈 값 제외)을 겹치지 않게, 처음 나온 순서로 */
+    public static List<String> categoryLabels(List<Entry> entries) {
+        Set<String> labels = new LinkedHashSet<>();
+        for (Entry entry : entries) {
+            String label = entry.categoryLabel();
+            if (!label.isEmpty()) {
+                labels.add(label);
+            }
+        }
+        return new ArrayList<>(labels);
     }
 
     /** 이름이 같은(앞뒤 공백 무시) 내역만. 이름이 비었으면 빈 목록. */

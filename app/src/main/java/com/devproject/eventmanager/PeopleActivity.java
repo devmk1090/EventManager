@@ -23,12 +23,15 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.chip.ChipGroup;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * 사람별 목록: 통계 탭에서 고른 기간 안에서 주고받은 합계가 큰 사람부터 보여 준다.
+ * 받기만 한 분·보내기만 한 분을 골라 볼 수 있다. 다른 해에 답례한 분이 섞이지 않도록 이 필터는 항상 전체 기간으로 따진다.
  * 이름으로 찾을 수 있고, 누르면 그 사람과 주고받은 내역(PersonActivity, 기간 구분 없이 전부)을 연다.
  */
 public class PeopleActivity extends AppCompatActivity {
@@ -37,7 +40,9 @@ public class PeopleActivity extends AppCompatActivity {
 
     private InOutDatabase database;
     private Integer year;
-    private List<EntryStats.Person> people = new ArrayList<>();
+    private List<EntryStats.Person> people = new ArrayList<>();    // 고른 기간의 사람
+    private List<EntryStats.Person> allPeople = new ArrayList<>(); // 전체 기간의 사람
+    private EntryStats.PeopleFilter filter = EntryStats.PeopleFilter.ALL;
     private PeopleAdapter adapter;
     private EditText searchInput;
     private TextView caption;
@@ -94,6 +99,18 @@ public class PeopleActivity extends AppCompatActivity {
             return true;
         });
 
+        ChipGroup filterGroup = findViewById(R.id.people_filter);
+        filterGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) {
+                return;
+            }
+            int id = checkedIds.get(0);
+            filter = id == R.id.chip_received_only ? EntryStats.PeopleFilter.RECEIVED_ONLY
+                    : id == R.id.chip_sent_only ? EntryStats.PeopleFilter.SENT_ONLY
+                    : EntryStats.PeopleFilter.ALL;
+            render();
+        });
+
         RecyclerView list = findViewById(R.id.people_list);
         list.setLayoutManager(new LinearLayoutManager(this));
         adapter = new PeopleAdapter(person -> startActivity(PersonActivity.newIntent(this, person.name)));
@@ -104,24 +121,31 @@ public class PeopleActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        people = EntryStats.people(EntryStats.inYear(database.selectAll(), year));
+        List<Entry> entries = database.selectAll();
+        people = EntryStats.people(EntryStats.inYear(entries, year));
+        allPeople = EntryStats.people(entries);
         render();
     }
 
     private void render() {
         String query = searchInput.getText().toString().trim();
         String needle = query.toLowerCase(Locale.ROOT);
+        boolean everyone = filter == EntryStats.PeopleFilter.ALL;
+        List<EntryStats.Person> candidates = everyone ? people : EntryStats.filterPeople(allPeople, filter);
         List<EntryStats.Person> visible = new ArrayList<>();
-        for (EntryStats.Person person : people) {
+        for (EntryStats.Person person : candidates) {
             if (person.name.toLowerCase(Locale.ROOT).contains(needle)) {
                 visible.add(person);
             }
         }
-        String period = year == null ? getString(R.string.stats_period_all) : getString(R.string.stats_period_year, year);
-        caption.setText(getString(R.string.people_caption, period, people.size()));
+        String period = year == null || !everyone ? getString(R.string.stats_period_all) : getString(R.string.stats_period_year, year);
+        caption.setText(getString(R.string.people_caption, period, candidates.size()));
         adapter.submit(visible);
         if (visible.isEmpty()) {
-            emptyText.setText(people.isEmpty() ? getString(R.string.stats_empty) : getString(R.string.people_empty_search, query));
+            emptyText.setText(!candidates.isEmpty() ? getString(R.string.people_empty_search, query)
+                    : getString(everyone || allPeople.isEmpty() ? R.string.stats_empty
+                    : filter == EntryStats.PeopleFilter.RECEIVED_ONLY ? R.string.people_empty_received_only
+                    : R.string.people_empty_sent_only));
             emptyText.setVisibility(View.VISIBLE);
         } else {
             emptyText.setVisibility(View.GONE);
