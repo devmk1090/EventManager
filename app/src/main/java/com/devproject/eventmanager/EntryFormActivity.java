@@ -270,7 +270,7 @@ public class EntryFormActivity extends AppCompatActivity {
                 String formatted = digits.isEmpty() ? "" : MoneyFormat.digits(amount);
                 if (!formatted.equals(s.toString())) {
                     s.replace(0, s.length(), formatted);
-                    moneyInput.setSelection(formatted.length());
+                    moneyInput.setSelection(s.length()); // 입력 필터가 글자를 덜어낼 수 있으니 실제 길이로
                 }
                 showKoreanAmount(amount);
                 formatting = false;

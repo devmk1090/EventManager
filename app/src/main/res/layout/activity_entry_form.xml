@@ -116,18 +116,24 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- digits에 쉼표가 없으면 숫자 칸이 천 단위 쉼표를 걸러내, 네 자리부터 표시와 커서 위치가 어긋난다.
+                     digits를 쓰면 inputType에서 한 줄 설정이 따라오지 않아 singleLine도 적어야 키보드에 ‘다음’이 나온다 -->
                 <EditText
                     android:id="@+id/money_input"
                     style="@style/Text.Amount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@null"
+                    android:digits="0123456789,"
                     android:hint="@string/hint_amount"
+                    android:imeOptions="actionNext"
                     android:importantForAutofill="no"
                     android:inputType="number"
                     tools:ignore="LabelFor"
                     android:minWidth="32dp"
+                    android:nextFocusForward="@+id/name_input"
                     android:padding="0dp"
+                    android:singleLine="true"
                     android:textColorHint="@color/divider"
                     android:textSize="36sp"
                     tools:text="100,000" />
